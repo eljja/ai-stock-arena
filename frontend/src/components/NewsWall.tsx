@@ -5,22 +5,23 @@ import { timeAgo } from '../utils/format';
 
 interface NewsWallProps {
   newsItems: NewsItemSummary[];
+  activeModelCount: number;
 }
 
-export const NewsWall: React.FC<NewsWallProps> = ({ newsItems }) => {
+export const NewsWall: React.FC<NewsWallProps> = ({ newsItems, activeModelCount }) => {
   return (
-    <div className="glass-panel rounded-2xl border border-slate-800 p-5 shadow-xl">
-      <div className="flex items-center justify-between mb-5 pb-3 border-b border-slate-800">
+    <div className="glass-panel rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-xl">
+      <div className="flex items-center justify-between gap-2 mb-5 pb-3 border-b border-slate-800">
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <Newspaper className="w-5 h-5 text-cyan-400" />
             <span>실시간 마켓 뉴스 피드 (Shared News)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Naver, SaveTicker, Marketaux에서 수집되어 14개 AI 모델에게 제공되는 시장 뉴스
+            Naver, SaveTicker, Marketaux에서 수집되어 {activeModelCount || 0}개 AI 모델에게 제공되는 시장 뉴스
           </p>
         </div>
-        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 whitespace-nowrap shrink-0">
           최신 {newsItems.length}건
         </span>
       </div>
@@ -34,6 +35,9 @@ export const NewsWall: React.FC<NewsWallProps> = ({ newsItems }) => {
           {newsItems.map((item, index) => {
             const isNaver = item.source?.toLowerCase().includes('naver');
             const isSaveTicker = item.source?.toLowerCase().includes('saveticker');
+            const summaryText = (item.summary || '').trim();
+            const showSummary =
+              summaryText.length > 0 && summaryText !== item.title.trim();
 
             return (
               <div
@@ -51,7 +55,7 @@ export const NewsWall: React.FC<NewsWallProps> = ({ newsItems }) => {
                           : 'bg-indigo-950/40 text-indigo-400 border-indigo-500/30'
                       }`}
                     >
-                      {item.source}
+                      {item.source || 'News'}
                     </span>
                     <span className="flex items-center gap-1 text-[11px] text-slate-500 font-mono">
                       <Clock className="w-3 h-3" />
@@ -63,16 +67,18 @@ export const NewsWall: React.FC<NewsWallProps> = ({ newsItems }) => {
                     {item.title}
                   </h3>
 
-                  <p className="text-xs text-slate-400 line-clamp-3 leading-relaxed mb-3">
-                    {item.summary}
-                  </p>
+                  {showSummary && (
+                    <p className="text-xs text-slate-400 line-clamp-3 leading-relaxed mb-3">
+                      {summaryText}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-800/60 mt-auto">
-                  <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                  <div className="flex items-center gap-1 text-[11px] text-slate-500 truncate">
                     {item.tickers && item.tickers.length > 0 && (
-                      <span className="flex items-center gap-1">
-                        <Tag className="w-3 h-3 text-cyan-400" />
+                      <span className="flex items-center gap-1 truncate">
+                        <Tag className="w-3 h-3 text-cyan-400 shrink-0" />
                         {item.tickers.join(', ')}
                       </span>
                     )}
@@ -83,7 +89,7 @@ export const NewsWall: React.FC<NewsWallProps> = ({ newsItems }) => {
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition-colors"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition-colors whitespace-nowrap shrink-0 ml-2"
                     >
                       원문 기사 <ExternalLink className="w-3 h-3" />
                     </a>

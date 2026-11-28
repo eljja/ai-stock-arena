@@ -1,11 +1,14 @@
 import React from 'react';
-import { Activity, RefreshCw, Zap, TrendingUp } from 'lucide-react';
+import { Activity, RefreshCw, Zap, TrendingUp, Clock } from 'lucide-react';
+import { SchedulerStatusResponse } from '../types';
 
 interface HeaderProps {
   onRefresh: () => void;
   isRefreshing: boolean;
   lastUpdated: Date;
   activeModelCount: number;
+  runningModelCount: number;
+  schedulerStatus: SchedulerStatusResponse | null;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -13,21 +16,34 @@ export const Header: React.FC<HeaderProps> = ({
   isRefreshing,
   lastUpdated,
   activeModelCount,
+  runningModelCount,
+  schedulerStatus,
 }) => {
+  const krMarket = schedulerStatus?.markets?.find((m) => m.market_code === 'KR');
+  const usMarket = schedulerStatus?.markets?.find((m) => m.market_code === 'US');
+  const krOpen = krMarket?.in_active_window ?? false;
+  const usOpen = usMarket?.in_active_window ?? false;
+
+  const formattedTime = lastUpdated.toLocaleTimeString('ko-KR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
   return (
     <header className="sticky top-0 z-50 glass-panel border-b border-slate-800/80 px-4 lg:px-8 py-3.5">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Logo and Brand */}
-        <div className="flex items-center gap-3">
-          <div className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 shadow-lg shadow-cyan-500/20">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 shadow-lg shadow-cyan-500/20 shrink-0">
             <TrendingUp className="w-5 h-5 text-white" />
             <span className="absolute -bottom-0.5 -right-0.5 flex h-3 w-3">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-2 border-slate-900"></span>
             </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
                 AI Stock Arena
               </span>
@@ -36,31 +52,62 @@ export const Header: React.FC<HeaderProps> = ({
                 LIVE LEAGUE
               </span>
             </div>
-            <p className="text-xs text-slate-400 font-medium">
-              Autonomous LLM Trading Benchmark • 14 Free AI Agents Competing 24/7
+            <p className="text-xs text-slate-400 font-medium truncate">
+              Autonomous LLM Trading Benchmark • {activeModelCount || 0} Free AI Agents
+              {runningModelCount > 0 && runningModelCount !== activeModelCount
+                ? ` (${runningModelCount} Active)`
+                : ''}
             </p>
           </div>
         </div>
 
         {/* Live Market Badges and Controls */}
-        <div className="flex items-center flex-wrap gap-2.5">
-          {/* Market Status Pills */}
-          <div className="flex items-center gap-2 bg-slate-900/80 border border-slate-800 rounded-lg px-3 py-1.5 text-xs">
-            <span className="flex items-center gap-1.5 font-medium text-slate-300">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              🇰🇷 KRW 시장
+        <div className="flex items-center flex-wrap gap-2">
+          {/* Market Status Pills (connected to live scheduler status) */}
+          <div className="flex items-center gap-2 bg-slate-900/80 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs">
+            <span
+              className="flex items-center gap-1.5 font-medium text-slate-300 whitespace-nowrap"
+              title={krOpen ? '한국 시장 자동 매매 가동 중' : '한국 시장 장외 대기 중'}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  krOpen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'
+                }`}
+              ></span>
+              🇰🇷 KRW
+              <span className={`text-[10px] ${krOpen ? 'text-emerald-400' : 'text-slate-500'}`}>
+                {krOpen ? '개장' : '장외'}
+              </span>
             </span>
-            <span className="text-slate-600">|</span>
-            <span className="flex items-center gap-1.5 font-medium text-slate-300">
-              <span className="w-2 h-2 rounded-full bg-blue-400"></span>
-              🇺🇸 USD 시장
+            <span className="text-slate-700">|</span>
+            <span
+              className="flex items-center gap-1.5 font-medium text-slate-300 whitespace-nowrap"
+              title={usOpen ? '미국 시장 자동 매매 가동 중' : '미국 시장 장외 대기 중'}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  usOpen ? 'bg-blue-400 animate-pulse' : 'bg-slate-600'
+                }`}
+              ></span>
+              🇺🇸 USD
+              <span className={`text-[10px] ${usOpen ? 'text-blue-400' : 'text-slate-500'}`}>
+                {usOpen ? '개장' : '장외'}
+              </span>
             </span>
           </div>
 
           {/* Active Agents Badge */}
-          <div className="hidden sm:flex items-center gap-1.5 bg-slate-900/80 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-300">
+          <div className="hidden sm:flex items-center gap-1.5 bg-slate-900/80 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300">
             <Activity className="w-3.5 h-3.5 text-cyan-400" />
-            <span><strong className="text-white">{activeModelCount}</strong> AI Models</span>
+            <span>
+              <strong className="text-white">{runningModelCount || activeModelCount}</strong>/{activeModelCount} Active
+            </span>
+          </div>
+
+          {/* Last Updated Timestamp */}
+          <div className="hidden lg:flex items-center gap-1 text-[11px] font-mono text-slate-500 px-1.5">
+            <Clock className="w-3 h-3" />
+            <span>{formattedTime}</span>
           </div>
 
           {/* Manual Refresh Button */}

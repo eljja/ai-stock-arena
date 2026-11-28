@@ -190,8 +190,19 @@ class OpenRouterClient:
         )
         payload = response.json()
         usage = payload.get("usage") or {}
+        choices = payload.get("choices") or []
+        message = (choices[0].get("message") or {}) if choices else {}
+        content = message.get("content")
+        if content is None or (isinstance(content, str) and not content.strip()):
+            reasoning = message.get("reasoning") or message.get("reasoning_content")
+            if isinstance(reasoning, str) and reasoning.strip():
+                content = reasoning
+            else:
+                raise ValueError(f"Model {model_id} returned empty content.")
+        elif not isinstance(content, str):
+            content = str(content)
         return ChatCompletionResult(
-            content=payload["choices"][0]["message"]["content"],
+            content=content,
             prompt_tokens=_to_int(usage.get("prompt_tokens") or usage.get("input_tokens")),
             completion_tokens=_to_int(usage.get("completion_tokens") or usage.get("output_tokens")),
             total_tokens=_to_int(usage.get("total_tokens")),

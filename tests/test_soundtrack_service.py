@@ -5,8 +5,15 @@ import wave
 from pathlib import Path
 import pytest
 
+from datetime import datetime
+from unittest.mock import MagicMock, patch
+
+from app.llm.openrouter import OpenRouterClient
 from app.services.soundtrack_service import (
+    KST,
     MarketContext,
+    normalize_mood,
+    prune_old_soundtracks,
     synthesize_market_soundtrack,
     build_fallback_metadata,
 )
@@ -138,4 +145,56 @@ def test_synthesize_full_120s_rally():
 
         with wave.open(str(out_wav), "rb") as wf:
             assert wf.getnframes() == 32000 * 120
+
+
+def test_normalize_mood_handles_list_and_string():
+    assert normalize_mood(["활력", "긴장감", "낙관"]) == "활력, 긴장감, 낙관"
+    assert normalize_mood("  차분함, 관망세  ") == "차분함, 관망세"
+    assert normalize_mood(None, "기본") == "기본"
+
+
+def test_prune_old_soundtracks_keeps_only_7_days():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        # Create 10 days of KR and US wav files (Nov 19 ~ Nov 28)
+        tracks = []
+        for day in range(28, 18, -1):
+            for mkt in ("kr", "us"):
+                tid = f"{mkt}-202611{day:02d}"
+                (tmp_path / f"{tid}.wav").write_bytes(b"RIFF")
+                tracks.append({
+                    "id": tid,
+                    "market": mkt.upper(),
+                    "audio_url": f"/api/soundtracks/{tid}.wav",
+                    "mood": ["활력", "낙관"],
+                })
+
+        now_kst = datetime(2026, 11, 28, 22, 0, tzinfo=KST)
+        kept, deleted = prune_old_soundtracks(
+            retention_days=7,
+            now_kst=now_kst,
+            tracks=tracks,
+            data_dir=tmp_path,
+        )
+
+        # 7 days (Nov 22..28) * 2 markets = 14 kept, Nov 19..21 * 2 = 6 deleted
+        assert len(kept) == 14
+        assert len(deleted) == 6
+        assert not (tmp_path / "kr-20261121.wav").exists()
+        assert (tmp_path / "kr-20261122.wav").exists()
+        assert (tmp_path / "us-20261128.wav").exists()
+
+
+def test_openrouter_chat_completion_falls_back_to_reasoning_when_content_is_none():
+    client = OpenRouterClient(api_key="test-key")
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {
+        "choices": [{"message": {"content": None, "reasoning": "{\"instructions\": []}"}}],
+        "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+    }
+    with patch.object(client, "_post_with_retry", return_value=mock_resp):
+        res = client.chat_completion(model_id="test/model:free", user_prompt="hi")
+    assert res.content == '{"instructions": []}'
+    assert res.total_tokens == 150
+
 

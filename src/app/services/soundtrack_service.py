@@ -20,14 +20,94 @@ logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "soundtracks"
 METADATA_FILE = DATA_DIR / "metadata.json"
+SOUNDTRACK_RETENTION_DAYS = 7
 KST = timezone(timedelta(hours=9))
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_FREE_MODELS = [
-    "cohere/north-mini-code:free",
     "nvidia/nemotron-3.5-lightning:free",
-    "dots-studio/dots-3-note-preview:free",
+    "baidu/ernie-5.5-flash-preview:free",
+    "recursive/flint-v1.0:free",
     "openrouter/free",
 ]
+
+
+def normalize_mood(value: object, default: str = "") -> str:
+    if isinstance(value, list):
+        parts = [str(item).strip() for item in value if str(item).strip()]
+        return ", ".join(parts) if parts else default
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return cleaned or default
+    return default
+
+
+def _parse_track_date(identifier: str) -> datetime | None:
+    stem = Path(identifier).stem
+    parts = stem.split("-")
+    if len(parts) >= 2 and len(parts[1]) == 8 and parts[1].isdigit():
+        try:
+            return datetime.strptime(parts[1], "%Y%m%d").replace(tzinfo=KST)
+        except ValueError:
+            return None
+    return None
+
+
+def prune_old_soundtracks(
+    *,
+    retention_days: int = SOUNDTRACK_RETENTION_DAYS,
+    now_kst: datetime | None = None,
+    tracks: list[dict] | None = None,
+    data_dir: Path | None = None,
+) -> tuple[list[dict], list[str]]:
+    """
+    Keeps only soundtracks from the last `retention_days` days (default 7 days),
+    preserving at least the latest track per market, and deletes older .wav files on disk.
+    """
+    if now_kst is None:
+        now_kst = datetime.now(KST)
+    target_dir = data_dir or ensure_soundtracks_dir()
+    cutoff_date = (now_kst - timedelta(days=max(1, retention_days) - 1)).date()
+
+    current_tracks = list(tracks) if tracks is not None else []
+    kept_tracks: list[dict] = []
+    latest_by_market: dict[str, dict] = {}
+
+    for item in current_tracks:
+        market = str(item.get("market") or "").upper()
+        if market and market not in latest_by_market:
+            latest_by_market[market] = item
+        track_dt = _parse_track_date(str(item.get("id") or ""))
+        if track_dt is None or track_dt.date() >= cutoff_date:
+            kept_tracks.append(item)
+
+    # Always keep at least the latest track per market so the player is never empty
+    kept_ids = {t.get("id") for t in kept_tracks}
+    for market_track in latest_by_market.values():
+        if market_track.get("id") not in kept_ids:
+            kept_tracks.append(market_track)
+            kept_ids.add(market_track.get("id"))
+
+    referenced_filenames = {
+        Path(str(t.get("audio_url") or "")).name
+        for t in kept_tracks
+        if t.get("audio_url")
+    }
+    referenced_filenames.update(f"{tid}.wav" for tid in kept_ids if tid)
+
+    deleted_files: list[str] = []
+    if target_dir.exists():
+        for wav_file in target_dir.glob("*.wav"):
+            if wav_file.name in referenced_filenames:
+                continue
+            file_dt = _parse_track_date(wav_file.name)
+            if file_dt is not None and file_dt.date() < cutoff_date:
+                try:
+                    wav_file.unlink()
+                    deleted_files.append(wav_file.name)
+                except OSError as exc:
+                    logger.warning(f"Failed to delete old soundtrack {wav_file}: {exc}")
+
+    return kept_tracks, deleted_files
 
 
 @dataclass
@@ -586,8 +666,8 @@ def generate_soundtrack_metadata(
                 parsed = json.loads(raw)
                 if "title" in parsed and "summary" in parsed:
                     fallback["title"] = f"{parsed['title']} ({today_formatted})"
-                    fallback["mood"] = parsed.get("mood", fallback["mood"])
-                    fallback["summary"] = parsed["summary"]
+                    fallback["mood"] = normalize_mood(parsed.get("mood"), fallback["mood"])
+                    fallback["summary"] = str(parsed["summary"]).strip()
                     logger.info(f"Generated soundtrack metadata with OpenRouter ({model})")
                     return fallback
         except Exception as exc:
@@ -627,6 +707,7 @@ def get_soundtracks() -> list[dict]:
             for item in data:
                 if item.get("duration_sec") != 120:
                     item["duration_sec"] = 120
+                item["mood"] = normalize_mood(item.get("mood"), "")
             return data
     except Exception:
         return init_default_soundtracks()
@@ -723,11 +804,23 @@ def generate_daily_soundtracks_if_due(
         current_tracks.insert(insert_idx, new_us_meta)
         messages.append(f"Regenerated dynamic US soundtrack ({us_ctx.regime}): {us_id} ({new_us_meta['title']})")
 
-    if messages:
-        # Keep maximum 10 latest soundtracks
-        current_tracks = current_tracks[:10]
+    pruned_tracks, deleted_files = prune_old_soundtracks(
+        retention_days=SOUNDTRACK_RETENTION_DAYS,
+        now_kst=now_kst,
+        tracks=current_tracks,
+        data_dir=data_dir,
+    )
+    if deleted_files:
+        messages.append(f"Pruned {len(deleted_files)} soundtrack file(s) older than {SOUNDTRACK_RETENTION_DAYS} days.")
+
+    metadata_changed = bool(messages) or len(pruned_tracks) != len(current_tracks)
+    if metadata_changed:
+        # Normalize mood fields and keep up to 14 tracks (7 days * 2 markets)
+        for item in pruned_tracks:
+            item["mood"] = normalize_mood(item.get("mood"), "")
+        pruned_tracks = pruned_tracks[: SOUNDTRACK_RETENTION_DAYS * 2]
         with open(METADATA_FILE, "w", encoding="utf-8") as f:
-            json.dump(current_tracks, f, indent=2, ensure_ascii=False)
+            json.dump(pruned_tracks, f, indent=2, ensure_ascii=False)
 
     return messages
 

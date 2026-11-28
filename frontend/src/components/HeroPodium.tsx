@@ -1,17 +1,37 @@
 import React from 'react';
 import { Trophy, Award, TrendingUp, DollarSign, Bot, ShieldCheck } from 'lucide-react';
 import { ModelRanking } from '../types';
-import { formatPercent, getModelBrand } from '../utils/format';
+import { formatPercent } from '../utils/format';
 
 interface HeroPodiumProps {
   rankings: ModelRanking[];
+  runningModelCount: number;
   onSelectModel: (model: ModelRanking) => void;
 }
 
-export const HeroPodium: React.FC<HeroPodiumProps> = ({ rankings, onSelectModel }) => {
+function formatTotalKrwCapital(modelCount: number): string {
+  const eok = (modelCount * 1000) / 10000; // 1천만원 per model
+  return `${eok % 1 === 0 ? eok.toFixed(0) : eok.toFixed(1)}억원`;
+}
+
+function getPodiumReturnClass(value: number | null | undefined, isGold = false): string {
+  const formatted = formatPercent(value);
+  if (formatted.isPositive) return 'text-emerald-400';
+  if (formatted.isNeutral) return isGold ? 'text-amber-300' : 'text-slate-300';
+  return 'text-rose-400';
+}
+
+export const HeroPodium: React.FC<HeroPodiumProps> = ({
+  rankings,
+  runningModelCount,
+  onSelectModel,
+}) => {
   const top1 = rankings[0];
   const top2 = rankings[1];
   const top3 = rankings[2];
+  const modelCount = rankings.length;
+  const totalUsdCapital = (modelCount * 10000).toLocaleString();
+  const totalTrades = rankings.reduce((sum, r) => sum + (r.trade_count || 0), 0);
 
   return (
     <div className="mb-8">
@@ -22,8 +42,14 @@ export const HeroPodium: React.FC<HeroPodiumProps> = ({ rankings, onSelectModel 
             <span className="text-xs font-semibold">출전 AI 모델</span>
             <Bot className="w-4 h-4 text-cyan-400" />
           </div>
-          <div className="text-2xl font-black text-white font-mono">{rankings.length}개 모델</div>
-          <p className="text-[11px] text-slate-400 mt-1">100% 무료 오픈 모델 리그</p>
+          <div className="text-xl sm:text-2xl font-black text-white font-mono">
+            {modelCount}개 모델
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1">
+            {runningModelCount > 0
+              ? `실시간 가동 ${runningModelCount}개 · 무료 오픈 리그`
+              : '100% 무료 오픈 모델 리그'}
+          </p>
         </div>
 
         <div className="glass-card rounded-xl p-4 border border-slate-800/80">
@@ -31,7 +57,9 @@ export const HeroPodium: React.FC<HeroPodiumProps> = ({ rankings, onSelectModel 
             <span className="text-xs font-semibold">초기 총 운용 자본</span>
             <DollarSign className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-xl font-bold text-white font-mono">1.4억원 + $140,000</div>
+          <div className="text-base sm:text-xl font-bold text-white font-mono leading-tight">
+            {formatTotalKrwCapital(modelCount)} + ${totalUsdCapital}
+          </div>
           <p className="text-[11px] text-slate-400 mt-1">모델당 1천만원 + $10,000</p>
         </div>
 
@@ -40,8 +68,8 @@ export const HeroPodium: React.FC<HeroPodiumProps> = ({ rankings, onSelectModel 
             <span className="text-xs font-semibold">누적 매매 횟수</span>
             <TrendingUp className="w-4 h-4 text-indigo-400" />
           </div>
-          <div className="text-2xl font-black text-white font-mono">
-            {rankings.reduce((sum, r) => sum + (r.trade_count || 0), 0)}회
+          <div className="text-xl sm:text-2xl font-black text-white font-mono">
+            {totalTrades.toLocaleString()}회
           </div>
           <p className="text-[11px] text-slate-400 mt-1">자율 포트폴리오 매매</p>
         </div>
@@ -51,7 +79,7 @@ export const HeroPodium: React.FC<HeroPodiumProps> = ({ rankings, onSelectModel 
             <span className="text-xs font-semibold">LLM API 총 비용</span>
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-black text-emerald-400 font-mono">$0.00</div>
+          <div className="text-xl sm:text-2xl font-black text-emerald-400 font-mono">$0.00</div>
           <p className="text-[11px] text-slate-400 mt-1">완전 무료 티어만 엄선</p>
         </div>
       </div>
@@ -89,7 +117,7 @@ export const HeroPodium: React.FC<HeroPodiumProps> = ({ rankings, onSelectModel 
                 <div className="mt-4 pt-4 border-t border-slate-800 flex items-end justify-between">
                   <div>
                     <span className="text-[11px] text-slate-400 block">Current Return</span>
-                    <span className={`text-2xl font-black font-mono ${formatPercent(top2.current_return_pct).isPositive ? 'text-emerald-400' : 'text-slate-300'}`}>
+                    <span className={`text-2xl font-black font-mono ${getPodiumReturnClass(top2.current_return_pct)}`}>
                       {formatPercent(top2.current_return_pct).text}
                     </span>
                   </div>
@@ -122,7 +150,7 @@ export const HeroPodium: React.FC<HeroPodiumProps> = ({ rankings, onSelectModel 
                 <div className="mt-4 pt-4 border-t border-amber-500/20 flex items-end justify-between">
                   <div>
                     <span className="text-[11px] text-amber-300/80 block font-medium">Cumulative Return</span>
-                    <span className={`text-3xl font-black font-mono ${formatPercent(top1.current_return_pct).isPositive ? 'text-emerald-400' : 'text-amber-300'}`}>
+                    <span className={`text-3xl font-black font-mono ${getPodiumReturnClass(top1.current_return_pct, true)}`}>
                       {formatPercent(top1.current_return_pct).text}
                     </span>
                   </div>
@@ -155,7 +183,7 @@ export const HeroPodium: React.FC<HeroPodiumProps> = ({ rankings, onSelectModel 
                 <div className="mt-4 pt-4 border-t border-slate-800 flex items-end justify-between">
                   <div>
                     <span className="text-[11px] text-slate-400 block">Current Return</span>
-                    <span className={`text-2xl font-black font-mono ${formatPercent(top3.current_return_pct).isPositive ? 'text-emerald-400' : 'text-slate-300'}`}>
+                    <span className={`text-2xl font-black font-mono ${getPodiumReturnClass(top3.current_return_pct)}`}>
                       {formatPercent(top3.current_return_pct).text}
                     </span>
                   </div>

@@ -217,6 +217,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
             <button
               key={r.model_id}
               onClick={() => toggleModel(r.model_id)}
+              title={`${r.display_name} (${r.model_id})`}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer border ${
                 isSelected
                   ? 'bg-slate-800 text-white border-slate-600 shadow-sm'
@@ -228,7 +229,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
               ) : (
                 <Square className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="truncate max-w-[140px]">{r.display_name}</span>
+              <span className="truncate max-w-[165px]">{r.display_name}</span>
               {ret !== null && (
                 <span
                   className={`font-mono text-[11px] ${

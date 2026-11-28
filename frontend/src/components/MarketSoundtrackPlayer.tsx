@@ -65,8 +65,10 @@ export const MarketSoundtrackPlayer: React.FC<MarketSoundtrackPlayerProps> = ({ 
     return () => clearInterval(timer);
   }, [getKSTStatus]);
 
+  const krTrack = soundtracks.find((t) => t.market === 'KR');
+  const usTrack = soundtracks.find((t) => t.market === 'US');
   const currentTrack =
-    soundtracks.find((t) => t.market === selectedMarket) ||
+    (selectedMarket === 'KR' ? krTrack : usTrack) ||
     soundtracks[0];
 
   // When selected track changes, load new audio
@@ -182,6 +184,7 @@ export const MarketSoundtrackPlayer: React.FC<MarketSoundtrackPlayerProps> = ({ 
       <audio
         ref={audioRef}
         src={currentTrack.audio_url}
+        preload="none"
         loop={isBgmMode}
         onTimeUpdate={handleTimeUpdate}
         onEnded={handleEnded}
@@ -194,9 +197,9 @@ export const MarketSoundtrackPlayer: React.FC<MarketSoundtrackPlayerProps> = ({ 
 
       {/* Header Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div
-            className={`flex h-11 w-11 items-center justify-center rounded-xl border shadow-inner transition-all duration-500 ${
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border shadow-inner transition-all duration-500 ${
               isPlaying
                 ? selectedMarket === 'KR'
                   ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300 shadow-cyan-500/20'
@@ -243,32 +246,32 @@ export const MarketSoundtrackPlayer: React.FC<MarketSoundtrackPlayerProps> = ({ 
         </div>
 
         {/* Market Selection Tabs */}
-        <div className="flex items-center gap-2 self-start md:self-auto">
-          <div className="flex items-center rounded-xl bg-slate-950/80 p-1 border border-slate-800">
+        <div className="flex items-center gap-2 self-stretch md:self-auto">
+          <div className="grid grid-cols-2 sm:flex items-center rounded-xl bg-slate-950/80 p-1 border border-slate-800 w-full md:w-auto">
             <button
               onClick={() => setSelectedMarket('KR')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 selectedMarket === 'KR'
                   ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md shadow-cyan-500/20'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <span>🇰🇷 국장 (Lo-Fi 84 BPM)</span>
+              <span>🇰🇷 국장 ({krTrack?.bpm ?? 84} BPM)</span>
               {kstStatus.isKRSchedule && (
-                <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 animate-ping" />
+                <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 animate-ping shrink-0" />
               )}
             </button>
             <button
               onClick={() => setSelectedMarket('US')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 selectedMarket === 'US'
                   ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/20'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <span>🇺🇸 미장 (Synthwave 124 BPM)</span>
+              <span>🇺🇸 미장 ({usTrack?.bpm ?? 124} BPM)</span>
               {!kstStatus.isKRSchedule && (
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-ping" />
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-ping shrink-0" />
               )}
             </button>
           </div>
@@ -278,12 +281,12 @@ export const MarketSoundtrackPlayer: React.FC<MarketSoundtrackPlayerProps> = ({ 
       {/* Main Player Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-4 items-center">
         {/* Left: Player Controls & Visualizer */}
-        <div className="lg:col-span-6 flex flex-col gap-3">
-          <div className="flex items-center gap-4">
+        <div className="lg:col-span-6 flex flex-col gap-3 min-w-0">
+          <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
             {/* Play/Pause Button */}
             <button
               onClick={togglePlay}
-              className={`flex h-14 w-14 items-center justify-center rounded-2xl transition-all transform active:scale-95 shadow-lg shrink-0 ${
+              className={`flex h-13 w-13 sm:h-14 sm:w-14 items-center justify-center rounded-2xl transition-all transform active:scale-95 shadow-lg shrink-0 cursor-pointer ${
                 selectedMarket === 'KR'
                   ? 'bg-gradient-to-br from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-cyan-500/30'
                   : 'bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white shadow-emerald-500/30'
@@ -299,33 +302,37 @@ export const MarketSoundtrackPlayer: React.FC<MarketSoundtrackPlayerProps> = ({ 
 
             {/* Title, Date & Genre */}
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-cyan-400 font-mono">
+              <div className="flex items-center flex-wrap gap-1.5">
+                <span className="text-xs font-semibold text-cyan-400 font-mono whitespace-nowrap">
                   {currentTrack.date}
                 </span>
-                <span className="rounded-md bg-slate-800/80 px-1.5 py-0.5 text-[10px] text-slate-300 font-mono">
+                <span className="rounded-md bg-slate-800/80 px-1.5 py-0.5 text-[10px] text-slate-300 font-mono truncate max-w-[200px]">
                   {currentTrack.genre}
                 </span>
                 {isCurrentMarketScheduled && (
-                  <span className="rounded-md bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-400 font-mono border border-cyan-500/20">
+                  <span className="rounded-md bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-400 font-mono border border-cyan-500/20 whitespace-nowrap">
                     현재 편성곡
                   </span>
                 )}
               </div>
-              <h4 className="text-sm sm:text-base font-bold text-slate-100 truncate mt-0.5">
+              <h4 className="text-sm sm:text-base font-bold text-slate-100 truncate mt-0.5" title={currentTrack.title}>
                 {currentTrack.title}
               </h4>
-              <div className="flex items-center gap-2 text-xs text-slate-400 font-mono mt-1">
-                <span>{currentTrack.bpm} BPM</span>
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs text-slate-400 font-mono mt-1">
+                <span className="whitespace-nowrap">{currentTrack.bpm} BPM</span>
                 <span>•</span>
-                <span>{currentTrack.key}</span>
+                <span className="whitespace-nowrap">{currentTrack.key}</span>
                 <span>•</span>
-                <span className="text-slate-300 truncate">{currentTrack.mood}</span>
+                <span className="text-slate-300 truncate max-w-full">
+                  {Array.isArray(currentTrack.mood)
+                    ? currentTrack.mood.join(', ')
+                    : currentTrack.mood}
+                </span>
               </div>
             </div>
 
             {/* Animated Equalizer Waveform Bars */}
-            <div className="hidden sm:flex items-end gap-1 h-9 px-2.5 py-1.5 bg-slate-950/60 rounded-xl border border-slate-800/60">
+            <div className="hidden sm:flex items-end gap-1 h-9 px-2.5 py-1.5 bg-slate-950/60 rounded-xl border border-slate-800/60 shrink-0">
               {[45, 80, 55, 95, 65, 85, 50, 100, 70, 90].map((h, i) => (
                 <div
                   key={i}
@@ -345,61 +352,65 @@ export const MarketSoundtrackPlayer: React.FC<MarketSoundtrackPlayerProps> = ({ 
             </div>
           </div>
 
-          {/* Progress Bar & Seek */}
-          <div className="flex items-center gap-3">
-            <span className="text-[11px] font-mono text-cyan-400 w-9 text-right font-semibold">
-              {formatTime(currentTime)}
-            </span>
-            <input
-              type="range"
-              min="0"
-              max={duration || 120}
-              step="0.1"
-              value={currentTime}
-              onChange={handleSeek}
-              className="flex-1 h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400 hover:accent-cyan-300 transition-colors"
-            />
-            <span className="text-[11px] font-mono text-slate-400 w-9">
-              {formatTime(duration)}
-            </span>
-
-            {/* Loop BGM Toggle */}
-            <button
-              onClick={() => setIsBgmMode(!isBgmMode)}
-              className={`p-1.5 rounded-lg border text-xs flex items-center gap-1 transition-colors ${
-                isBgmMode
-                  ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
-                  : 'bg-slate-800/40 border-slate-700 text-slate-400 hover:text-slate-200'
-              }`}
-              title="BGM 무한 반복 재생 모드"
-            >
-              <Repeat className={`h-3.5 w-3.5 ${isBgmMode ? 'text-cyan-400' : ''}`} />
-              <span className="text-[10px] font-mono hidden sm:inline">LOOP</span>
-            </button>
-
-            {/* Volume / Mute Controls */}
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={toggleMute}
-                className="text-slate-400 hover:text-slate-200 transition-colors p-1"
-                title={isMuted ? '음소거 해제' : '음소거'}
-              >
-                {isMuted || volume === 0 ? (
-                  <VolumeX className="h-4 w-4 text-rose-400" />
-                ) : (
-                  <Volume2 className="h-4 w-4" />
-                )}
-              </button>
+          {/* Progress Bar & Seek (mobile-safe flex-wrap) */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+              <span className="text-[11px] font-mono text-cyan-400 w-9 text-right font-semibold shrink-0">
+                {formatTime(currentTime)}
+              </span>
               <input
                 type="range"
                 min="0"
-                max="1"
-                step="0.05"
-                value={isMuted ? 0 : volume}
-                onChange={handleVolumeChange}
-                className="w-16 h-1 bg-slate-800 rounded appearance-none cursor-pointer accent-cyan-400"
-                title="음량 조절"
+                max={duration || 120}
+                step="0.1"
+                value={currentTime}
+                onChange={handleSeek}
+                className="flex-1 min-w-0 h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400 hover:accent-cyan-300 transition-colors"
               />
+              <span className="text-[11px] font-mono text-slate-400 w-9 shrink-0">
+                {formatTime(duration)}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 ml-auto shrink-0">
+              {/* Loop BGM Toggle */}
+              <button
+                onClick={() => setIsBgmMode(!isBgmMode)}
+                className={`p-1.5 rounded-lg border text-xs flex items-center gap-1 transition-colors cursor-pointer ${
+                  isBgmMode
+                    ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
+                    : 'bg-slate-800/40 border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+                title="BGM 무한 반복 재생 모드"
+              >
+                <Repeat className={`h-3.5 w-3.5 ${isBgmMode ? 'text-cyan-400' : ''}`} />
+                <span className="text-[10px] font-mono">LOOP</span>
+              </button>
+
+              {/* Volume / Mute Controls */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={toggleMute}
+                  className="text-slate-400 hover:text-slate-200 transition-colors p-1 cursor-pointer"
+                  title={isMuted ? '음소거 해제' : '음소거'}
+                >
+                  {isMuted || volume === 0 ? (
+                    <VolumeX className="h-4 w-4 text-rose-400" />
+                  ) : (
+                    <Volume2 className="h-4 w-4" />
+                  )}
+                </button>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={isMuted ? 0 : volume}
+                  onChange={handleVolumeChange}
+                  className="w-16 h-1 bg-slate-800 rounded appearance-none cursor-pointer accent-cyan-400"
+                  title="음량 조절"
+                />
+              </div>
             </div>
           </div>
         </div>
