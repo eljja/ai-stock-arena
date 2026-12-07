@@ -97,7 +97,10 @@ class AlphaVantageNewsClient:
             ticker = str(row.get("ticker") or "").strip()
             if ticker:
                 tickers.append(ticker)
-        significance_score = 0.0
+        try:
+            significance_score = abs(float(raw_item.get("overall_sentiment_score") or 0.0)) * 10.0
+        except (TypeError, ValueError):
+            significance_score = 0.0
         return AlphaVantageNewsItem(
             title=title,
             summary=summary,

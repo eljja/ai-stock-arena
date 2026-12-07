@@ -9,9 +9,12 @@ from sqlalchemy.orm import Session
 from app.db.models import AdminSetting, ExecutionEvent, SharedNewsBatch, SharedNewsItem
 from app.news.alpha_vantage import AlphaVantageNewsClient
 from app.news.dedup import is_duplicate_article, news_item_keys, register_article_keys
+from app.news.finnhub import FinnhubNewsClient
 from app.news.marketaux import MarketauxNewsClient
 from app.news.naver import NaverNewsClient
+from app.news.rss import FinancialRSSNewsClient
 from app.news.saveticker import SaveTickerNewsClient
+from app.news.yahoo import YahooFinanceNewsClient
 from app.services.admin import get_runtime_settings
 from app.services.execution_events import create_execution_event
 
@@ -24,6 +27,11 @@ DEVELOPMENT_FALLBACK = "development_fallback"
 LIVE_STRICT = "live_strict"
 GLOBAL_NEWS_SCOPE = "GLOBAL"
 PROVIDER_SPECS = {
+    "finnhub": {"cadence_minutes": 15, "target_count": 8},
+    "yahoo": {"cadence_minutes": 20, "target_count": 8},
+    "rss": {"cadence_minutes": 20, "target_count": 8},
+    "naver": {"cadence_minutes": 20, "target_count": 5},
+    "saveticker": {"cadence_minutes": 15, "target_count": 5},
     "marketaux": {
         "cadence_minutes": 30,
         "target_count": 3,
@@ -31,10 +39,15 @@ PROVIDER_SPECS = {
         "window_end_utc": time(22, 0),    # 07:00 KST (US close/after-hours); 30m -> max 22 calls/day (<25 free cap)
         "weekdays_only": True,
     },
-    "naver": {"cadence_minutes": 20, "target_count": 5},
-    "saveticker": {"cadence_minutes": 15, "target_count": 5},
-    "alpha_vantage": {"cadence_minutes": 20, "target_count": 5},
+    "alpha_vantage": {
+        "cadence_minutes": 60,
+        "target_count": 5,
+        "window_start_utc": time(11, 0),  # 20:00 KST (US pre-market)
+        "window_end_utc": time(22, 0),    # 07:00 KST; 60m -> max 11 calls/day (<25 free cap)
+        "weekdays_only": True,
+    },
 }
+DEFAULT_PROVIDER_FLAGS = {name: True for name in PROVIDER_SPECS}
 QUOTA_EXCEEDED_MARKER = "QUOTA_EXCEEDED"
 
 
@@ -91,7 +104,7 @@ def run_due_news_refreshes(session: Session) -> list[str]:
     if not runtime_settings.get("news_enabled", False):
         return []
 
-    enabled_providers = {**{"marketaux": True, "naver": True, "saveticker": True, "alpha_vantage": True}, **(runtime_settings.get("news_providers", {}) or {})}
+    enabled_providers = {**DEFAULT_PROVIDER_FLAGS, **(runtime_settings.get("news_providers", {}) or {})}
     active_weekdays = runtime_settings.get("active_weekdays", [0, 1, 2, 3, 4])
     results: list[str] = []
     for provider in _enabled_providers(enabled_providers):
@@ -132,7 +145,7 @@ def refresh_shared_news_for_market(session: Session, market_code: str, *, trigge
 
 def refresh_shared_news_all(session: Session, *, trigger_source: str = "scheduler") -> str:
     runtime_settings = get_runtime_settings(session)
-    enabled_providers = {**{"marketaux": True, "naver": True, "saveticker": True, "alpha_vantage": True}, **(runtime_settings.get("news_providers", {}) or {})}
+    enabled_providers = {**DEFAULT_PROVIDER_FLAGS, **(runtime_settings.get("news_providers", {}) or {})}
     messages: list[str] = []
     for provider in _enabled_providers(enabled_providers):
         try:
@@ -294,7 +307,7 @@ def recent_news_context(session: Session, market_code: str, *, minutes: int = CO
 
 def get_shared_news_status(session: Session) -> dict[str, dict]:
     runtime_settings = get_runtime_settings(session)
-    enabled_providers = {**{"marketaux": True, "naver": True, "saveticker": True, "alpha_vantage": True}, **(runtime_settings.get("news_providers", {}) or {})}
+    enabled_providers = {**DEFAULT_PROVIDER_FLAGS, **(runtime_settings.get("news_providers", {}) or {})}
     active_weekdays = runtime_settings.get("active_weekdays", [0, 1, 2, 3, 4])
     state = get_shared_news_state(session)
     entry = state.get("markets", {}).get(GLOBAL_NEWS_SCOPE, {})
@@ -435,6 +448,42 @@ def _collect_provider_news(
             return items, f"saveticker:{len(items)}"
         except Exception as exc:
             return [], f"saveticker_error:{exc.__class__.__name__}"
+    if provider == "finnhub":
+        try:
+            items = FinnhubNewsClient().fetch_recent_news(
+                published_after=published_after,
+                published_before=published_before,
+                target_count=target_count,
+                existing_keys=existing_keys,
+            )
+            return items, f"finnhub:{len(items)}"
+        except Exception as exc:
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            if status_code == 429:
+                return [], f"finnhub_error:HTTP429"
+            return [], f"finnhub_error:{exc.__class__.__name__}"
+    if provider == "yahoo":
+        try:
+            items = YahooFinanceNewsClient().fetch_recent_news(
+                published_after=published_after,
+                published_before=published_before,
+                target_count=target_count,
+                existing_keys=existing_keys,
+            )
+            return items, f"yahoo:{len(items)}"
+        except Exception as exc:
+            return [], f"yahoo_error:{exc.__class__.__name__}"
+    if provider == "rss":
+        try:
+            items = FinancialRSSNewsClient().fetch_recent_news(
+                published_after=published_after,
+                published_before=published_before,
+                target_count=target_count,
+                existing_keys=existing_keys,
+            )
+            return items, f"rss:{len(items)}"
+        except Exception as exc:
+            return [], f"rss_error:{exc.__class__.__name__}"
     if provider == "alpha_vantage":
         try:
             items = AlphaVantageNewsClient().fetch_recent_news(
@@ -445,6 +494,9 @@ def _collect_provider_news(
             )
             return items, f"alpha_vantage:{len(items)}"
         except Exception as exc:
+            err_lower = str(exc).lower()
+            if "rate limit" in err_lower or "25 requests" in err_lower or "call frequency" in err_lower:
+                return [], f"alpha_vantage_error:{QUOTA_EXCEEDED_MARKER}"
             return [], f"alpha_vantage_error:{exc.__class__.__name__}"
     raise ValueError(f"Unsupported news provider: {provider}")
 

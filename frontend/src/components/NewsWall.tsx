@@ -18,7 +18,7 @@ export const NewsWall: React.FC<NewsWallProps> = ({ newsItems, activeModelCount 
             <span>실시간 마켓 뉴스 피드 (Shared News)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Naver, SaveTicker, Marketaux에서 수집되어 {activeModelCount || 0}개 AI 모델에게 제공되는 시장 뉴스
+            Finnhub, Yahoo Finance, CNBC/한경/매경 RSS, Naver, SaveTicker, Marketaux, Alpha Vantage에서 수집되어 {activeModelCount || 0}개 AI 모델에게 제공되는 시장 뉴스
           </p>
         </div>
         <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 whitespace-nowrap shrink-0">
@@ -33,8 +33,23 @@ export const NewsWall: React.FC<NewsWallProps> = ({ newsItems, activeModelCount 
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {newsItems.map((item, index) => {
-            const isNaver = item.source?.toLowerCase().includes('naver');
-            const isSaveTicker = item.source?.toLowerCase().includes('saveticker');
+            const srcLower = (item.source || '').toLowerCase();
+            const isNaver = srcLower.includes('naver');
+            const isSaveTicker = srcLower.includes('saveticker');
+            const isFinnhub = srcLower.includes('finnhub');
+            const isYahoo = srcLower.includes('yahoo');
+            const isRss = srcLower.includes('rss');
+            const badgeClass = isNaver
+              ? 'bg-emerald-950/40 text-emerald-400 border-emerald-500/30'
+              : isSaveTicker
+              ? 'bg-blue-950/40 text-blue-400 border-blue-500/30'
+              : isFinnhub
+              ? 'bg-cyan-950/40 text-cyan-300 border-cyan-500/30'
+              : isYahoo
+              ? 'bg-purple-950/40 text-purple-300 border-purple-500/30'
+              : isRss
+              ? 'bg-amber-950/40 text-amber-300 border-amber-500/30'
+              : 'bg-indigo-950/40 text-indigo-400 border-indigo-500/30';
             const summaryText = (item.summary || '').trim();
             const showSummary =
               summaryText.length > 0 && summaryText !== item.title.trim();
@@ -47,13 +62,7 @@ export const NewsWall: React.FC<NewsWallProps> = ({ newsItems, activeModelCount 
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                        isNaver
-                          ? 'bg-emerald-950/40 text-emerald-400 border-emerald-500/30'
-                          : isSaveTicker
-                          ? 'bg-blue-950/40 text-blue-400 border-blue-500/30'
-                          : 'bg-indigo-950/40 text-indigo-400 border-indigo-500/30'
-                      }`}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold border ${badgeClass}`}
                     >
                       {item.source || 'News'}
                     </span>

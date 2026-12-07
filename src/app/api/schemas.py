@@ -210,6 +210,7 @@ class RuntimeSecretsResponse(BaseModel):
     naver_client_id: str | None
     naver_client_secret: str | None
     alpha_vantage_api_key: str | None
+    finnhub_api_key: str | None = None
 
 
 class RuntimeSecretsUpdate(BaseModel):
@@ -218,6 +219,7 @@ class RuntimeSecretsUpdate(BaseModel):
     naver_client_id: str | None = None
     naver_client_secret: str | None = None
     alpha_vantage_api_key: str | None = None
+    finnhub_api_key: str | None = None
 
 
 class MarketFeeSettingSummary(BaseModel):

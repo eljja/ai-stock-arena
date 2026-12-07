@@ -80,4 +80,5 @@ class Settings(BaseSettings):
     naver_client_id: str | None = Field(default=None, alias="NAVER_CLIENT_ID")
     naver_client_secret: str | None = Field(default=None, alias="NAVER_CLIENT_SECRET")
     alpha_vantage_api_key: str | None = Field(default=None, alias="ALPHA_VANTAGE_API_KEY")
+    finnhub_api_key: str | None = Field(default=None, alias="FINNHUB_API_KEY")
 

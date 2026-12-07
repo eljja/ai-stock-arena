@@ -16,6 +16,7 @@ SECRET_FIELDS = {
     "naver_client_id": "NAVER_CLIENT_ID",
     "naver_client_secret": "NAVER_CLIENT_SECRET",
     "alpha_vantage_api_key": "ALPHA_VANTAGE_API_KEY",
+    "finnhub_api_key": "FINNHUB_API_KEY",
 }
 
 
@@ -29,6 +30,7 @@ def get_runtime_secrets(session: Session) -> dict[str, str | None]:
         "naver_client_id": stored.get("naver_client_id") or settings.naver_client_id,
         "naver_client_secret": stored.get("naver_client_secret") or settings.naver_client_secret,
         "alpha_vantage_api_key": stored.get("alpha_vantage_api_key") or settings.alpha_vantage_api_key,
+        "finnhub_api_key": stored.get("finnhub_api_key") or settings.finnhub_api_key,
     }
 
 
