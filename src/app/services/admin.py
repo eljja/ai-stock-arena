@@ -49,7 +49,7 @@ DEFAULT_RUNTIME_SETTINGS = {
         "marketaux": True,
         "naver": True,
         "saveticker": True,
-        "alpha_vantage": True,
+        "alpha_vantage": False,
     },
     "news_dedup_enabled": True,
     "dashboard_auto_refresh_enabled": True,

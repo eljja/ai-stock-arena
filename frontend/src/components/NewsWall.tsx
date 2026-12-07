@@ -18,7 +18,7 @@ export const NewsWall: React.FC<NewsWallProps> = ({ newsItems, activeModelCount 
             <span>실시간 마켓 뉴스 피드 (Shared News)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Finnhub, Yahoo Finance, CNBC/한경/매경 RSS, Naver, SaveTicker, Marketaux, Alpha Vantage에서 수집되어 {activeModelCount || 0}개 AI 모델에게 제공되는 시장 뉴스
+            Finnhub, Yahoo Finance, CNBC/한경/매경 RSS, Naver, SaveTicker, Marketaux에서 수집되어 {activeModelCount || 0}개 AI 모델에게 제공되는 시장 뉴스
           </p>
         </div>
         <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 whitespace-nowrap shrink-0">

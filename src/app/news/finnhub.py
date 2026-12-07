@@ -54,11 +54,14 @@ class FinnhubNewsClient:
         seen_keys = set(existing_keys)
         items: list[FinnhubNewsItem] = []
 
+        # Finnhub publication timestamps often trail ingestion by 30-120m; dedup prevents 24h repeats
+        effective_after = min(published_after, published_before - timedelta(hours=4))
+
         # 1. General market news (1 API call)
         general_rows = self._request_general_news()
         for raw_item in general_rows:
             item = self._parse_item(raw_item)
-            if not self._accept_item(item, published_after, published_before, seen_keys):
+            if not self._accept_item(item, effective_after, published_before, seen_keys):
                 continue
             assert item is not None
             register_article_keys(item.url, item.title, seen_keys)
@@ -77,7 +80,7 @@ class FinnhubNewsClient:
             company_rows = self._request_company_news(symbol, date_from=date_from, date_to=date_to)
             for raw_item in company_rows[:15]:
                 item = self._parse_item(raw_item, fallback_ticker=symbol)
-                if not self._accept_item(item, published_after, published_before, seen_keys):
+                if not self._accept_item(item, effective_after, published_before, seen_keys):
                     continue
                 assert item is not None
                 register_article_keys(item.url, item.title, seen_keys)
