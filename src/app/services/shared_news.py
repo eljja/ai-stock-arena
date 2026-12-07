@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -24,11 +24,18 @@ DEVELOPMENT_FALLBACK = "development_fallback"
 LIVE_STRICT = "live_strict"
 GLOBAL_NEWS_SCOPE = "GLOBAL"
 PROVIDER_SPECS = {
-    "marketaux": {"cadence_minutes": 15, "target_count": 3},
+    "marketaux": {
+        "cadence_minutes": 30,
+        "target_count": 3,
+        "window_start_utc": time(11, 0),  # 20:00 KST (US pre-market)
+        "window_end_utc": time(22, 0),    # 07:00 KST (US close/after-hours); 30m -> max 22 calls/day (<25 free cap)
+        "weekdays_only": True,
+    },
     "naver": {"cadence_minutes": 20, "target_count": 5},
     "saveticker": {"cadence_minutes": 15, "target_count": 5},
     "alpha_vantage": {"cadence_minutes": 20, "target_count": 5},
 }
+QUOTA_EXCEEDED_MARKER = "QUOTA_EXCEEDED"
 
 
 def get_shared_news_state(session: Session) -> dict:
@@ -85,10 +92,11 @@ def run_due_news_refreshes(session: Session) -> list[str]:
         return []
 
     enabled_providers = {**{"marketaux": True, "naver": True, "saveticker": True, "alpha_vantage": True}, **(runtime_settings.get("news_providers", {}) or {})}
+    active_weekdays = runtime_settings.get("active_weekdays", [0, 1, 2, 3, 4])
     results: list[str] = []
     for provider in _enabled_providers(enabled_providers):
         cadence_minutes = _provider_cadence_minutes(provider)
-        if not _is_provider_due(session, provider, cadence_minutes=cadence_minutes):
+        if not _is_provider_due(session, provider, cadence_minutes=cadence_minutes, active_weekdays=active_weekdays):
             continue
         try:
             results.append(refresh_shared_news_for_provider(session, provider, trigger_source="scheduler"))
@@ -287,11 +295,12 @@ def recent_news_context(session: Session, market_code: str, *, minutes: int = CO
 def get_shared_news_status(session: Session) -> dict[str, dict]:
     runtime_settings = get_runtime_settings(session)
     enabled_providers = {**{"marketaux": True, "naver": True, "saveticker": True, "alpha_vantage": True}, **(runtime_settings.get("news_providers", {}) or {})}
+    active_weekdays = runtime_settings.get("active_weekdays", [0, 1, 2, 3, 4])
     state = get_shared_news_state(session)
     entry = state.get("markets", {}).get(GLOBAL_NEWS_SCOPE, {})
     shared_payload = {
         "news_in_active_window": bool(runtime_settings.get("news_enabled", False)),
-        "news_is_due": any(_is_provider_due(session, provider, cadence_minutes=_provider_cadence_minutes(provider)) for provider in _enabled_providers(enabled_providers)) if runtime_settings.get("news_enabled", False) else False,
+        "news_is_due": any(_is_provider_due(session, provider, cadence_minutes=_provider_cadence_minutes(provider), active_weekdays=active_weekdays) for provider in _enabled_providers(enabled_providers)) if runtime_settings.get("news_enabled", False) else False,
         "news_last_started_at": _deserialize_datetime(entry.get("last_started_at")),
         "news_last_completed_at": _deserialize_datetime(entry.get("last_completed_at")),
         "news_last_status": entry.get("last_status"),
@@ -329,7 +338,34 @@ def _as_utc_aware(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def _is_provider_due(session: Session, provider: str, *, cadence_minutes: int) -> bool:
+def _is_in_provider_window(provider: str, now_utc: datetime, active_weekdays: list[int] | None = None) -> bool:
+    spec = PROVIDER_SPECS.get(provider, {})
+    if spec.get("weekdays_only"):
+        weekdays = active_weekdays if active_weekdays is not None else [0, 1, 2, 3, 4]
+        if now_utc.weekday() not in weekdays:
+            return False
+    start_t = spec.get("window_start_utc")
+    end_t = spec.get("window_end_utc")
+    if isinstance(start_t, time) and isinstance(end_t, time):
+        current_t = now_utc.timetz().replace(tzinfo=None)
+        if start_t <= end_t:
+            return start_t <= current_t < end_t
+        return current_t >= start_t or current_t < end_t
+    return True
+
+
+def _is_provider_due(
+    session: Session,
+    provider: str,
+    *,
+    cadence_minutes: int,
+    now_utc: datetime | None = None,
+    active_weekdays: list[int] | None = None,
+) -> bool:
+    current_utc = _as_utc_aware(now_utc) if now_utc is not None else datetime.now(UTC)
+    if not _is_in_provider_window(provider, current_utc, active_weekdays=active_weekdays):
+        return False
+
     latest = session.scalar(
         select(ExecutionEvent)
         .where(ExecutionEvent.event_type == "news")
@@ -341,7 +377,13 @@ def _is_provider_due(session: Session, provider: str, *, cadence_minutes: int) -
     )
     if latest is None or latest.created_at is None:
         return True
-    return datetime.now(UTC) >= _as_utc_aware(latest.created_at) + timedelta(minutes=cadence_minutes)
+
+    latest_utc = _as_utc_aware(latest.created_at)
+    # If provider hit daily API quota today (UTC), back off until next UTC day reset
+    if QUOTA_EXCEEDED_MARKER in (latest.message or "") and latest_utc.date() == current_utc.date():
+        return False
+
+    return current_utc >= latest_utc + timedelta(minutes=cadence_minutes)
 
 
 def _collect_provider_news(
@@ -365,6 +407,11 @@ def _collect_provider_news(
             )
             return items, f"marketaux:{len(items)}"
         except Exception as exc:
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            if status_code in (402, 429):
+                return [], f"marketaux_error:{QUOTA_EXCEEDED_MARKER}:HTTP{status_code}"
+            if status_code is not None:
+                return [], f"marketaux_error:{exc.__class__.__name__}:HTTP{status_code}"
             return [], f"marketaux_error:{exc.__class__.__name__}"
     if provider == "naver":
         try:
